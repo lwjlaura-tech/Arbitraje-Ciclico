@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terminal de arbitraje</title>
+<link rel="stylesheet" href="estilos.css">
+<script type="importmap">{"imports":{"three":"https://esm.sh/three@0.160.0"}}</script>
+</head>
+<body>
+<div id="grafo"></div>
+<aside class="panel izq">
+  <h1>Terminal de arbitraje</h1>
+  <label>Escenario <select id="escenario"></select></label>
+  <label class="fila"><input type="checkbox" id="incluirComisiones" checked> Incluir comisiones</label>
+  <div class="dos">
+    <label>Moneda inicial <input id="monedaInicial" value="USDT"></label>
+    <label>Moneda destino <input id="monedaDestino" placeholder="opcional"></label>
+    <label>Capital inicial <input id="capitalInicial" type="number" value="10000" min="0"></label>
+    <label>Simulaciones <input id="simulaciones" type="number" value="1000" min="1"></label>
+    <label>Volatilidad % <input id="volatilidadPct" type="number" value="0.2" step="0.05" min="0"></label>
+  </div>
+  <table><thead><tr><th>De</th><th>A</th><th>Tasa</th><th>Comisión %</th><th>Liquidez</th><th></th></tr></thead><tbody id="pares"></tbody></table>
+  <button id="agregar">Agregar par</button> <button id="analizar" class="principal">Analizar</button> <button id="benchmark">Ejecutar benchmark</button>
+</aside>
+<aside class="panel der" aria-live="polite"><div id="resultado">Cargando…</div><div id="tabla"></div></aside>
+<script type="module" src="app.js"></script>
+<script type="module" src="pasos.js"></script>
+</body>
+</html>
