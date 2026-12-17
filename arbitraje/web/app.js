@@ -1,8 +1,10 @@
-let ForceGraph3D, SpriteText, errorGrafo;
-try {
-  ForceGraph3D = (await import('https://esm.sh/3d-force-graph@1.73.4?deps=three@0.179.0')).default;
-  SpriteText = (await import('https://esm.sh/three-spritetext@1.8.2?deps=three@0.179.0')).default;
-} catch (error) { errorGrafo = error; console.error(error); }
+import { catalogo, icono, crearNodo } from './monedas.js?v=9';
+
+let errorGrafo;
+const THREE = window.THREE;
+const ForceGraph3D = window.ForceGraph3D;
+const SpriteText = window.SpriteText;
+if (!THREE || !ForceGraph3D || !SpriteText) errorGrafo = new Error('No se cargaron las librerías 3D (revisa conexión/CDN).');
 
 const $ = id => document.getElementById(id);
 const num = x => x.toLocaleString('es-PE', { maximumFractionDigits: 4 });
@@ -15,11 +17,8 @@ let grafo;
 try {
   if (errorGrafo) throw errorGrafo;
 grafo = ForceGraph3D()(contenedor)
-  .backgroundColor('#0B0F19')
-  .nodeThreeObject(n => {
-    const t = new SpriteText(n.id, 7, n.activo ? '#10e58a' : '#dbe4f3');
-    t.backgroundColor = '#141c2d'; t.padding = 2; return t;
-  })
+  .backgroundColor('rgba(0,0,0,0)')
+  .nodeThreeObject(n => crearNodo(n.id, n.activo, THREE, SpriteText))
   .linkColor(color).linkOpacity(0.8)
   .linkWidth(e => enCiclo.has(e.indice) ? 1.5 : 0.4)
   .linkCurvature(0.15).linkDirectionalArrowLength(4).linkDirectionalArrowRelPos(0.9)
@@ -33,11 +32,19 @@ addEventListener('resize', ajustar); ajustar();
   grafo = null;
   contenedor.innerHTML = '<p style="margin:45vh auto;width:320px;text-align:center"></p>';
   contenedor.firstChild.textContent = `No se pudo cargar el grafo 3D: ${error.message}`;
+  console.error(error);
 }
+
+const opciones = Object.entries(catalogo).map(([id, c]) => `<option value="${id}">${id} · ${c[0]}</option>`).join('');
+$('agregar').insertAdjacentHTML('beforebegin', `<div class="nuevo"><label>De <select id="nuevoDe">${opciones}</select></label><label>A <select id="nuevoA">${opciones}</select></label></div>`);
+$('nuevoA').value = 'GBP';
+$('benchmark').insertAdjacentHTML('afterend', ' <button id="restaurar">Restaurar escenario</button>');
+const clave = () => `pares2:${$('escenario').value}`;
+function guardados() { try { return JSON.parse(localStorage.getItem(clave())); } catch { return null; } }
 
 function pintarPares() {
   $('pares').innerHTML = pares.map((p, i) => `<tr>${p.map((v, j) =>
-    `<td><input aria-label="campo ${j}" data-i="${i}" data-j="${j}" value="${j === 3 ? +(v * 100).toFixed(4) : v}"></td>`).join('')}
+    `<td>${j < 2 ? `<img src="${icono(v)}" alt="">` : ''}<input aria-label="campo ${j}" data-i="${i}" data-j="${j}" value="${j === 3 ? +(v * 100).toFixed(4) : v}"></td>`).join('')}
     <td><button data-borrar="${i}" aria-label="Eliminar par">×</button></td></tr>`).join('');
 }
 $('pares').onchange = ev => {
@@ -49,8 +56,13 @@ $('pares').onclick = ev => {
   const i = ev.target.dataset.borrar;
   if (i !== undefined) { pares.splice(i, 1); pintarPares(); analizar(); }
 };
-$('agregar').onclick = () => { pares.push(['USD', 'NUEVA', 1, 0.001, 10000]); pintarPares(); analizar(); };
-$('escenario').onchange = () => { pares = structuredClone(escenarios[$('escenario').value].aristas); pintarPares(); analizar(); };
+$('agregar').onclick = () => {
+  const de = $('nuevoDe').value, a = $('nuevoA').value;
+  if (de === a || pares.some(p => p[0] === de && p[1] === a)) { $('resultado').textContent = 'Elige dos monedas distintas y un par que aún no exista.'; return; }
+  const tasa = +(catalogo[de][1] / catalogo[a][1]).toPrecision(8);
+  pares.push([de, a, tasa, 0.001, Math.round(100000 / catalogo[de][1])]); pintarPares(); analizar();
+};
+$('escenario').onchange = () => { pares = guardados() || structuredClone(escenarios[$('escenario').value].aristas); pintarPares(); analizar(); };
 
 async function pedir(url, opciones) {
   const r = await fetch(url, opciones), d = await r.json();
@@ -59,6 +71,7 @@ async function pedir(url, opciones) {
 }
 
 async function analizar() {
+  try { localStorage.setItem(clave(), JSON.stringify(pares)); } catch {}
   const cuerpo = { aristas: pares, incluirComisiones: $('incluirComisiones').checked };
   for (const c of ['monedaInicial', 'monedaDestino']) cuerpo[c] = limpio($(c).value);
   for (const c of ['capitalInicial', 'simulaciones', 'volatilidadPct']) cuerpo[c] = Number($(c).value);
@@ -101,6 +114,7 @@ function informar(d) {
 }
 
 $('analizar').onclick = analizar;
+$('restaurar').onclick = () => { try { localStorage.removeItem(clave()); } catch {} $('escenario').onchange(); };
 $('incluirComisiones').onchange = analizar;
 $('benchmark').onclick = async () => {
   $('tabla').textContent = 'Midiendo…';
@@ -117,3 +131,38 @@ try {
   $('escenario').innerHTML = escenarios.map((e, i) => `<option value="${i}">${e.nombre}</option>`).join('');
   $('escenario').value = 1; $('escenario').onchange();
 } catch (error) { $('resultado').textContent = `No se cargaron los escenarios: ${error.message}`; }
+
+// --- Mercado en vivo y capturas ---
+$('escenario').closest('label').insertAdjacentHTML('afterend', `<button id="vigilar">Vigilar mercado</button> <p id="vivo" aria-live="polite"></p>`);
+function opcion(valor, texto) {
+  let o = [...$('escenario').options].find(x => x.value === String(valor));
+  if (!o) { o = new Option(texto, valor); $('escenario').add(o); }
+  return o;
+}
+async function cargarCapturas() {
+  for (const c of await pedir('/api/capturas')) {
+    if (escenarios.some(e => e.nombre === c.nombre)) continue;
+    escenarios.push(c); opcion(escenarios.length - 1, c.nombre);
+  }
+}
+let vigilando = false, espera;
+function detener() { vigilando = false; clearTimeout(espera); $('vigilar').textContent = 'Vigilar mercado'; }
+async function consultar() {
+  const cuerpo = { incluirComisiones: $('incluirComisiones').checked, monedaInicial: limpio($('monedaInicial').value) };
+  for (const c of ['capitalInicial', 'simulaciones', 'volatilidadPct']) cuerpo[c] = Number($(c).value);
+  try {
+    const d = await pedir('/api/envivo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+    if (!vigilando) return;
+    opcion('vivo', 'Mercado en vivo'); $('escenario').value = 'vivo';
+    pares = d.aristas; pintarPares(); await analizar(); await cargarCapturas();
+    $('vivo').textContent = `${d.hora}: ${d.capturado ? 'arbitraje capturado' : d.hayArbitraje ? 'arbitraje ya guardado' : 'sin arbitraje'}`;
+  } catch (error) { $('vivo').textContent = error.message; }
+  if (vigilando) espera = setTimeout(consultar, 10000);
+}
+$('vigilar').onclick = () => {
+  if (vigilando) return detener();
+  vigilando = true; $('vigilar').textContent = 'Detener vigilancia'; $('vivo').textContent = 'Consultando…'; consultar();
+};
+$('escenario').addEventListener('change', detener);
+cargarCapturas().catch(error => { $('vivo').textContent = error.message; });
+

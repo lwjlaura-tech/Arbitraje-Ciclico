@@ -1,17 +1,25 @@
 // Visor paso a paso: replica en JS la logica del motor C++ para mostrar su estado interno.
+import { crearNodo } from './monedas.js?v=9';
+let grafo3d, firma = '';
+function preparar() {
+  if (grafo3d) return;
+  const THREE = window.THREE, ForceGraph3D = window.ForceGraph3D, SpriteText = window.SpriteText;
+  if (!THREE || !ForceGraph3D || !SpriteText) throw new Error('No se cargaron las librerías 3D (revisa conexión/CDN).');
+  grafo3d = { THREE, SpriteText, g: ForceGraph3D()($('lienzo')).backgroundColor('rgba(0,0,0,0)').enableNodeDrag(false) };
+}
+const INFO = {
+ bf: 'Bellman-Ford detecta arbitraje. Nodo = moneda, arista = cambio con peso w = -ln(tasa neta). Sumar pesos equivale a multiplicar tasas, así que un ciclo de suma negativa devuelve más dinero del que entra. Operación: relajar aristas. Costo O(V·E).',
+ ek: 'Edmonds-Karp mide cuánto dinero soporta la red. Nodo = punto de paso, arista = capacidad (liquidez convertida a una misma moneda). Operación: buscar con BFS un camino con capacidad libre, enviar el mínimo y actualizar el residual. Costo O(V·E²).',
+ mc: 'Monte Carlo mide el riesgo. Nodo = moneda del ciclo, arista = tasa que puede variar antes de ejecutar. Operación: perturbar cada tasa al azar, multiplicar y contar cuántas vueltas ganan. Costo O(K·|C|).'
+};
 const $ = id => document.getElementById(id);
 const limpio = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 const f = x => x === Infinity ? '∞' : +x.toFixed(6);
 
-document.head.insertAdjacentHTML('beforeend', `<style>
-#visor{width:min(1000px,96vw);max-height:94vh;background:#111827;color:#dbe4f3;border:1px solid #26334d;border-radius:8px}
-#visor::backdrop{background:#000a}#visor svg{width:100%;height:48vh}#visor text{fill:#dbe4f3;font:12px monospace;text-anchor:middle}
-#explicacion{min-height:56px;font-size:14px}#estado{font:12px monospace;white-space:pre-wrap}</style>`);
 document.body.insertAdjacentHTML('beforeend', `<dialog id="visor" aria-label="Algoritmos paso a paso">
 <button data-algo="bf">Bellman-Ford</button> <button data-algo="ek">Edmonds-Karp</button> <button data-algo="mc">Monte Carlo</button> <button id="cerrar">Cerrar</button>
-<svg viewBox="0 0 800 440"></svg><p id="explicacion" aria-live="polite"></p>
-<button id="previo">Anterior</button> <button id="siguiente">Siguiente</button> <button id="reproducir">Reproducir</button> <span id="contador"></span>
-<div id="estado"></div></dialog>`);
+<div class="cuerpo"><div id="lienzo"></div><div><div class="tarjeta"><b>Qué hace este algoritmo</b><br><span id="funcion"></span></div><div class="tarjeta" aria-live="polite"><b>Qué pasa en este paso</b><br><span id="explicacion"></span></div><div class="tarjeta" id="estado"></div></div></div>
+<button id="previo">Anterior</button> <button id="siguiente">Siguiente</button> <button id="reproducir">Reproducir</button> <span id="contador"></span></dialog>`);
 document.querySelector('.izq').insertAdjacentHTML('beforeend', ' <button id="abrirVisor">Ver paso a paso</button>');
 
 let cuadros = [], actual = 0, reloj = null, algoritmo = 'bf';
@@ -28,7 +36,7 @@ function leer() {
 
 function bellmanFord({ aristas, nodos }, anotar) {
   const d = Object.fromEntries(nodos.map(n => [n, 0])), previo = {};
-  const foto = (texto, marcadas = [], color) => anotar({ texto, marcadas, color, nodos, aristas, etiquetas: { ...d },
+  const foto = (texto, marcadas = [], color) => anotar({ texto, marcadas, color, nodos, aristas, etiquetas: Object.fromEntries(nodos.map(n => [n, `d=${f(d[n])} ← ${previo[n]?.u ?? '-'}`])), textos: aristas.map(e => `w=${f(e.w)}`),
     estado: nodos.map(n => `${n}: d=${f(d[n])}  predecesor=${previo[n]?.u ?? '-'}`).join('\n') });
   foto('Inicio: todas las distancias en 0 (fuente virtual). Cada arista pesa w = -ln(tasa neta); un ciclo de peso negativo es ganancia.');
   let ultimo = null;
@@ -37,12 +45,12 @@ function bellmanFord({ aristas, nodos }, anotar) {
     for (const e of aristas) {
       const candidata = d[e.u] + e.w, mejora = candidata < d[e.v] - 1e-10, anterior = d[e.v];
       if (mejora) { d[e.v] = candidata; previo[e.v] = e; ultimo = e.v; }
-      foto(`Iteración ${i}: ${e.u}→${e.v}. ¿${f(d[e.u])} + (${f(e.w)}) = ${f(candidata)} < ${f(anterior)}? ${mejora ? 'Sí, se relaja.' : 'No, sin cambios.'}`, [e], mejora ? '#10e58a' : '#ffb020');
+      foto(`Iteración ${i}: ${e.u}→${e.v}. ¿${f(d[e.u])} + (${f(e.w)}) = ${f(candidata)} < ${f(anterior)}? ${mejora ? `Sí: llegar a ${e.v} pasando por ${e.u} es mejor, se actualiza su distancia y su predecesor (tasa neta ${f(e.tasa)}).` : `No: el camino actual hacia ${e.v} ya es igual o mejor, no se cambia nada.`}`, [e], mejora ? '#10e58a' : '#ffb020');
     }
-    if (!ultimo) { foto(`La iteración ${i} no cambió nada: convergió y no hay arbitraje.`); return null; }
+    if (!ultimo) { foto(`La iteración ${i} recorrió las ${aristas.length} aristas sin mejorar ninguna distancia. Los valores son definitivos: no existe ciclo negativo, por lo que ningún recorrido circular deja ganancia.`); return null; }
   }
   let n = ultimo;
-  foto(`La iteración V=${nodos.length} aún relajó ${n}: existe un ciclo negativo.`);
+  foto(`La iteración V=${nodos.length} aún relajó ${n}: existe un ciclo negativo. Sin ciclo, V-1 iteraciones habrían bastado, porque un camino simple usa como máximo V-1 aristas.`);
   for (let i = 0; i < nodos.length; i++) { const e = previo[n]; foto(`Retroceso ${i + 1} de ${nodos.length}: de ${n} a ${e.u}, para caer dentro del ciclo.`, [e], '#ffb020'); n = e.u; }
   const ciclo = [], inicio = n;
   do { const e = previo[n]; ciclo.unshift(e); n = e.u; foto(`Se agrega ${e.u}→${e.v} al ciclo.`, [...ciclo], '#10e58a'); } while (n !== inicio);
@@ -68,6 +76,7 @@ function edmondsKarp(red, ciclo, anotar) {
   const residual = aristas.flatMap(a => { const ida = { ...a }, vuelta = { u: a.v, v: a.u, cap: 0, retorno: true }; ida.par = vuelta; vuelta.par = ida; return [ida, vuelta]; });
   let total = 0;
   const foto = (texto, marcadas = [], color) => anotar({ texto, marcadas, color, nodos, aristas,
+    textos: aristas.map((a, i) => `libre ${f(residual[2 * i].cap)} / ${f(a.cap)}`), etiquetas: { [origen]: 'FUENTE', [destino]: 'SUMIDERO' },
     estado: `Flujo total: ${f(total)} ${origen}\nCapacidades residuales (en ${origen}):\n` + residual.filter(r => r.cap > 1e-9).map(r => `${r.u}→${r.v}: ${f(r.cap)}${r.retorno ? ' (retorno)' : ''}`).join('\n') });
   const visibles = camino => camino.map(r => r.retorno ? aristas.find(a => a.u === r.v && a.v === r.u) : aristas.find(a => a.u === r.u && a.v === r.v));
   foto(`Flujo de ${origen} a ${destino}. Las liquidez se convierten a ${origen}.`);
@@ -76,16 +85,16 @@ function edmondsKarp(red, ciclo, anotar) {
     while (cola.length && !previo[destino]) {
       const u = cola.shift();
       for (const r of residual) if (r.u === u && r.cap > 1e-9 && r.v !== origen && !previo[r.v]) { previo[r.v] = r; cola.push(r.v); }
-      foto(`BFS: se explora ${u}. Cola: [${cola.join(', ')}]`, visibles(Object.values(previo)), '#ffb020');
+      foto(`BFS saca ${u} de la cola y revisa sus aristas con capacidad libre; los vecinos no visitados se anotan y encolan. Cola: [${cola.join(', ')}]. BFS garantiza el camino con menos saltos.`, visibles(Object.values(previo)), '#ffb020');
     }
     if (!previo[destino]) break;
     const camino = [];
     for (let n = destino; n !== origen; n = previo[n].u) camino.unshift(previo[n]);
     const delta = Math.min(...camino.map(r => r.cap));
-    foto(`Camino aumentante: ${origen}→${camino.map(r => r.v).join('→')}. Cuello de botella: ${f(delta)}.`, visibles(camino), '#10e58a');
+    foto(`Camino aumentante: ${origen}→${camino.map(r => r.v).join('→')}. La arista más estrecha deja pasar ${f(delta)} ${origen}; no se puede enviar más por este camino.`, visibles(camino), '#10e58a');
     for (const r of camino) { r.cap -= delta; r.par.cap += delta; }
     total += delta;
-    foto(`Se envían ${f(delta)} y se actualiza el grafo residual.`, visibles(camino), '#10e58a');
+    foto(`Se envían ${f(delta)} ${origen}: se resta de la capacidad libre y se suma a la arista de retorno, que permite deshacer esa decisión si luego conviene.`, visibles(camino), '#10e58a');
   }
   foto(`No quedan caminos aumentantes. Flujo máximo: ${f(total)} ${origen}.`);
 }
@@ -100,7 +109,7 @@ function monteCarlo(red, ciclo, anotar) {
     for (const e of ciclo) {
       const z = normal(), tasa = e.tasa * Math.max(0, 1 + sigma * z);
       factor *= tasa;
-      if (s <= 3) anotar({ ...red, marcadas: [e], color: '#ffb020', texto: `Simulación ${s}, ${e.u}→${e.v}: z=${f(z)}, tasa ${f(e.tasa)} pasa a ${f(tasa)}.`, estado: `Factor acumulado: ${f(factor)}` });
+      if (s <= 3) anotar({ ...red, marcadas: [e], color: '#ffb020', texto: `Simulación ${s}, ${e.u}→${e.v}: z=${f(z)}, el número aleatorio z mueve la tasa ${f(e.tasa)} a ${f(tasa)} (${z < 0 ? 'en contra' : 'a favor'}). Se multiplica al factor acumulado.`, textos: red.aristas.map(a => a === e ? `tasa ${f(tasa)}` : ''), estado: `Factor acumulado: ${f(factor)}` });
     }
     exitos += factor > 1; suma += factor - 1;
     if (s <= 3 || s === 10 || s === 100 || s === k) anotar({ ...red, marcadas: ciclo, color: factor > 1 ? '#10e58a' : '#ef4d5a',
@@ -109,25 +118,45 @@ function monteCarlo(red, ciclo, anotar) {
 }
 
 function dibujar() {
-  const c = cuadros[actual], pos = {};
-  c.nodos.forEach((n, i) => { const t = 2 * Math.PI * i / c.nodos.length; pos[n] = [400 + 280 * Math.cos(t), 220 + 170 * Math.sin(t)]; });
-  const lineas = c.aristas.map(e => {
-    const [x1, y1] = pos[e.u], [x2, y2] = pos[e.v], largo = Math.hypot(x2 - x1, y2 - y1);
-    const mx = (x1 + x2) / 2 - (y2 - y1) / largo * 30, my = (y1 + y2) / 2 + (x2 - x1) / largo * 30;
-    const activa = c.marcadas?.some(m => m && m.u === e.u && m.v === e.v), tono = activa ? c.color : '#46587d';
-    const px = .04 * x1 + .32 * mx + .64 * x2, py = .04 * y1 + .32 * my + .64 * y2;
-    return `<path d="M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}" fill="none" stroke="${tono}" stroke-width="${activa ? 4 : 1.5}"/><circle cx="${px}" cy="${py}" r="${activa ? 7 : 4}" fill="${tono}"/>`;
-  }).join('');
-  const circulos = c.nodos.map(n => `<circle cx="${pos[n][0]}" cy="${pos[n][1]}" r="25" fill="#1b2540" stroke="#8aa0c8"/><text x="${pos[n][0]}" y="${pos[n][1] + 4}">${n}</text>${c.etiquetas ? `<text x="${pos[n][0]}" y="${pos[n][1] + 40}">${f(c.etiquetas[n])}</text>` : ''}`).join('');
-  $('visor').querySelector('svg').innerHTML = lineas + circulos;
+  const c = cuadros[actual];
   $('explicacion').textContent = c.texto; $('estado').textContent = c.estado || '';
   $('contador').textContent = `Paso ${actual + 1} de ${cuadros.length}`;
+  if (!grafo3d) return;
+  const { g, THREE, SpriteText } = grafo3d;
+  const marcada = l => c.marcadas?.some(m => m && m.u === l.u && m.v === l.v);
+  const color = l => marcada(l) ? c.color : '#5a6f99';
+  const nueva = c.nodos.join() + '|' + c.aristas.map(e => e.u + e.v).join();
+  if (nueva !== firma) {
+    firma = nueva;
+    g.graphData({
+      nodes: c.nodos.map((id, i) => { const t = 2 * Math.PI * i / c.nodos.length; return { id, fx: 90 * Math.cos(t), fy: 70 * Math.sin(t), fz: i % 2 ? 25 : -25 }; }),
+      links: c.aristas.map((e, i) => ({ u: e.u, v: e.v, i, source: e.u, target: e.v }))
+    }).cameraPosition({ x: 0, y: 0, z: 240 });
+  }
+  g.width($('lienzo').clientWidth).height($('lienzo').clientHeight)
+    .nodeThreeObject(n => {
+      const grupo = crearNodo(n.id, c.marcadas?.some(m => m && (m.u === n.id || m.v === n.id)), THREE, SpriteText);
+      if (c.etiquetas?.[n.id]) { const t = new SpriteText(c.etiquetas[n.id], 4, '#ffd479'); t.position.y = 14; grupo.add(t); }
+      return grupo;
+    })
+    .linkColor(color).linkOpacity(.85).linkWidth(l => marcada(l) ? 2 : .4).linkCurvature(.15)
+    .linkDirectionalArrowLength(5).linkDirectionalArrowRelPos(.85)
+    .linkDirectionalParticles(l => marcada(l) ? 6 : 0).linkDirectionalParticleWidth(2.5).linkDirectionalParticleColor(color)
+    .linkThreeObjectExtend(true)
+    .linkThreeObject(l => new SpriteText(c.textos?.[l.i] || '', 3.5, marcada(l) ? c.color : '#c3d0ea'))
+    .linkPositionUpdate((texto, { start, end }, l) => {
+      const p = l.__curve ? l.__curve.getPoint(.65) : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2, z: (start.z + end.z) / 2 };
+      texto.position.set(p.x, p.y, p.z);
+      return true;
+    });
 }
 
 const parar = () => { clearInterval(reloj); reloj = null; $('reproducir').textContent = 'Reproducir'; };
 const mover = paso => { actual = Math.max(0, Math.min(cuadros.length - 1, actual + paso)); dibujar(); };
 function cargar(nombre) {
   parar(); algoritmo = nombre; cuadros = []; actual = 0;
+  $('funcion').textContent = INFO[nombre];
+  $('visor').querySelectorAll('[data-algo]').forEach(b => b.classList.toggle('activo', b.dataset.algo === nombre));
   const red = leer(), anotar = c => cuadros.push(c);
   if (!red.aristas.length) anotar({ texto: 'No hay pares cargados.', nodos: [], aristas: [] });
   else if (algoritmo === 'bf') bellmanFord(red, anotar);
@@ -135,7 +164,9 @@ function cargar(nombre) {
   dibujar();
 }
 
-$('abrirVisor').onclick = () => { $('visor').showModal(); cargar('bf'); };
+$('abrirVisor').onclick = () => { $('visor').showModal();
+  try { preparar(); } catch (error) { $('lienzo').textContent = `No se pudo cargar el 3D: ${error.message}`; }
+  cargar('bf'); };
 $('visor').querySelectorAll('[data-algo]').forEach(b => b.onclick = () => cargar(b.dataset.algo));
 $('cerrar').onclick = () => $('visor').close();
 $('visor').onclose = parar;
@@ -144,5 +175,6 @@ $('siguiente').onclick = () => { parar(); mover(1); };
 $('reproducir').onclick = () => {
   if (reloj) return parar();
   $('reproducir').textContent = 'Pausar';
-  reloj = setInterval(() => actual < cuadros.length - 1 ? mover(1) : parar(), 900);
+  reloj = setInterval(() => actual < cuadros.length - 1 ? mover(1) : parar(), 1500);
 };
+

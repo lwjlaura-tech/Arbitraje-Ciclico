@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminal de arbitraje</title>
-<link rel="stylesheet" href="estilos.css">
-<script type="importmap">{"imports":{"three":"https://esm.sh/three@0.160.0"}}</script>
+<link rel="stylesheet" href="estilos.css?v=9">
+<link rel="icon" href="data:,">
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script src="https://unpkg.com/three-spritetext@1.8.2/dist/three-spritetext.min.js"></script>
+<script src="https://unpkg.com/3d-force-graph@1.73.4/dist/3d-force-graph.min.js"></script>
 </head>
 <body>
 <div id="grafo"></div>
@@ -23,7 +26,8 @@
   <button id="agregar">Agregar par</button> <button id="analizar" class="principal">Analizar</button> <button id="benchmark">Ejecutar benchmark</button>
 </aside>
 <aside class="panel der" aria-live="polite"><div id="resultado">Cargando…</div><div id="tabla"></div></aside>
-<script type="module" src="app.js"></script>
-<script type="module" src="pasos.js"></script>
+<script type="module" src="app.js?v=9"></script>
+<script type="module" src="pasos.js?v=9"></script>
 </body>
 </html>
+
