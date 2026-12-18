@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Terminal de arbitraje</title>
-<link rel="stylesheet" href="estilos.css?v=9">
+<link rel="stylesheet" href="estilos.css?v=12">
 <link rel="icon" href="data:,">
 <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 <script src="https://unpkg.com/three-spritetext@1.8.2/dist/three-spritetext.min.js"></script>
@@ -12,22 +12,75 @@
 <body>
 <div id="grafo"></div>
 <aside class="panel izq">
-  <h1>Terminal de arbitraje</h1>
-  <label>Escenario <select id="escenario"></select></label>
-  <label class="fila"><input type="checkbox" id="incluirComisiones" checked> Incluir comisiones</label>
-  <div class="dos">
-    <label>Moneda inicial <input id="monedaInicial" value="USDT"></label>
-    <label>Moneda destino <input id="monedaDestino" placeholder="opcional"></label>
-    <label>Capital inicial <input id="capitalInicial" type="number" value="10000" min="0"></label>
-    <label>Simulaciones <input id="simulaciones" type="number" value="1000" min="1"></label>
-    <label>Volatilidad % <input id="volatilidadPct" type="number" value="0.2" step="0.05" min="0"></label>
+  <div class="panel-head">
+    <div>
+      <p class="eyebrow">Análisis de rutas</p>
+      <h1>Terminal de arbitraje</h1>
+    </div>
+    <div class="head-acciones">
+      <button id="vigilar" type="button" class="btn-ghost btn-compacto">En vivo</button>
+    </div>
   </div>
-  <table><thead><tr><th>De</th><th>A</th><th>Tasa</th><th>Comisión %</th><th>Liquidez</th><th></th></tr></thead><tbody id="pares"></tbody></table>
-  <button id="agregar">Agregar par</button> <button id="analizar" class="principal">Analizar</button> <button id="benchmark">Ejecutar benchmark</button>
+  <p id="vivo" class="vivo-estado muted" aria-live="polite"></p>
+
+  <section class="bloque">
+    <div class="campo-linea">
+      <span class="etiqueta">Escenario</span>
+      <select id="escenario"></select>
+    </div>
+  </section>
+
+  <section class="bloque">
+    <p class="subtitulo">Parámetros</p>
+    <div class="params-grid params-3">
+      <label class="param" data-campo="capitalInicial"><span>Capital inicial</span><input id="capitalInicial" type="number" value="10000" min="0"></label>
+      <label class="param" data-campo="simulaciones"><span>Simulaciones</span><input id="simulaciones" type="number" value="1000" min="1"></label>
+      <label class="param" data-campo="volatilidadPct"><span>Volatilidad %</span><input id="volatilidadPct" type="number" value="0.2" step="0.05" min="0"></label>
+    </div>
+    <div class="params-grid params-2" id="paramsMonedas">
+      <label class="param" data-campo="monedaInicial"><span>Moneda inicial</span><input id="monedaInicial" value="USDT"></label>
+      <label class="param" data-campo="monedaDestino"><span>Moneda destino</span><input id="monedaDestino" placeholder="Opcional"></label>
+    </div>
+  </section>
+
+  <section class="bloque bloque-pares">
+    <div class="bloque-top">
+      <div>
+        <p class="subtitulo">Pares del mercado</p>
+        <p class="nota">Tasas y liquidez usadas en el análisis.</p>
+      </div>
+      <div class="pares-controles">
+        <label class="check-linea compacto" title="Incluir comisión"><input type="checkbox" id="incluirComisiones" checked><span>Comisión</span></label>
+        <button id="restaurar" type="button" class="btn-icono" title="Restaurar escenario" aria-label="Restaurar escenario">&#8635;</button>
+        <button id="editarPares" type="button" class="btn-icono" title="Editar pares" aria-label="Editar pares">&#9998;</button>
+      </div>
+    </div>
+    <div class="tabla-wrap">
+      <table class="tabla-pares">
+        <colgroup>
+          <col style="width:14%"><col style="width:14%"><col style="width:24%"><col style="width:18%"><col style="width:22%"><col style="width:8%">
+        </colgroup>
+        <thead><tr><th>De</th><th>A</th><th>Tasa</th><th>Comisión %</th><th>Liquidez</th><th></th></tr></thead>
+        <tbody id="pares"></tbody>
+      </table>
+    </div>
+    <div id="editorPares" class="editor-pares" hidden>
+      <div class="nuevo">
+        <label class="param"><span>De</span><select id="nuevoDe"></select></label>
+        <label class="param"><span>A</span><select id="nuevoA"></select></label>
+        <button id="agregar" type="button" class="btn-ghost">Agregar par</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="acciones">
+    <button id="analizar" class="principal">Analizar</button>
+    <button id="benchmark" type="button" class="btn-ghost">Ejecutar benchmark</button>
+    <button id="abrirVisor" type="button" class="btn-ghost">Ver paso a paso</button>
+  </div>
 </aside>
 <aside class="panel der" aria-live="polite"><div id="resultado">Cargando…</div><div id="tabla"></div></aside>
-<script type="module" src="app.js?v=9"></script>
-<script type="module" src="pasos.js?v=9"></script>
+<script type="module" src="app.js?v=12"></script>
+<script type="module" src="pasos.js?v=12"></script>
 </body>
 </html>
-
